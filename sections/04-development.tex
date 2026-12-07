@@ -11,6 +11,10 @@
 %
 % Primer avance: propuesta inicial de solución y principales dudas sobre su
 % viabilidad.
+%
+% Segundo avance (asesoría 2, 7-11 dic 2026): diseño de la solución, plan de
+% trabajo y estado del avance, con los componentes que quedan por
+% implementar (Sección "Ciclo de vida y cronograma").
 % =============================================================================
 
 \section{Desarrollo de la solución}\label{sec:development}
@@ -298,8 +302,86 @@ iteración con un entregable revisable y una versión del repositorio
     integrador.}
 \end{table}
 
-\pendiente{tareas por semana dentro de cada fase y responsable de cada una:
-preparación de datos, desarrollo, evaluación y documentación}
+% Plan de trabajo desde el segundo avance. Las áreas son las que recomienda la
+% guía (sección 2): preparación de datos, desarrollo, evaluación y
+% documentación. Ajustarlo tras la asesoría 2.
+\paragraph{Plan de trabajo.} Desde el segundo avance, el trabajo se organiza
+en bloques de dos semanas, cada uno con un resultado que se puede revisar
+(Tabla~\ref{tab:workplan}). El orden sigue las dependencias: la solución base
+necesita los datos preparados; la propuesta, una base contra la cual
+compararse; y el prototipo, un modelo exportado.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Plan de trabajo desde el segundo avance hasta la entrega final.}
+    \label{tab:workplan}
+    \small
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm}
+                                 >{\raggedright\arraybackslash}p{2.9cm}
+                                 >{\raggedright\arraybackslash}X}
+        \toprule
+        Semanas & Área & Tareas y resultado \\
+        \midrule
+        7--20 dic 2026 & Datos &
+            Descarga, selección y preprocesamiento; partición por paciente con
+            detección de fugas; etapa de preparación del pipeline de DVC. \\
+        21 dic 2026 -- 3 ene 2027 & Desarrollo &
+            Entrenamiento de la solución base y registro en MLflow; código de
+            evaluación con las métricas de la Sección~\ref{sec:metrics}. \\
+        4--17 ene 2027 & Evaluación y desarrollo &
+            Primeros resultados de la base en validación; variantes con
+            contexto entre cortes y con aumentos. \\
+        18--31 ene 2027 & Desarrollo y evaluación &
+            Propuesta completa y variante con pocos datos; elección del
+            modelo final con el conjunto de validación. \\
+        1--14 feb 2027 & Desarrollo &
+            Exportación a ONNX y verificación; API de inferencia con el mapa
+            de incertidumbre; inicio del visor web. \\
+        15--28 feb 2027 & Evaluación y desarrollo &
+            Evaluación final en la prueba interna y en LCTSC; análisis de
+            errores y de la incertidumbre; visor web y monitoreo. \\
+        1--5 mar 2027 & Documentación &
+            Asesoría 3: prototipo, comparación con la base y borrador del
+            informe. \\
+        6--19 mar 2027 & Documentación y evaluación &
+            Demostración del reentrenamiento con datos simulados; ajustes de
+            la asesoría 3; informe final, diapositivas y respaldo de la
+            demostración. \\
+        \bottomrule
+    \end{tabularx}
+    \articleSource{Elaboración propia.}
+\end{table}
+
+\pendiente{responsable de cada área del plan entre los tres integrantes}
+
+% Aportes de cada integrante al segundo avance. Solo se registra lo que cada
+% uno entregó; lo demás queda como \pendiente hasta que lo confirme su autor.
+\paragraph{Distribución del trabajo.} Los aportes de cada integrante al
+segundo avance son los siguientes:
+
+\begin{itemize}
+    \item \textbf{Miguel Giordano Meza Linares:} diseño de la evaluación
+          (Sección~\ref{sec:evaluation}): elección y cálculo de las métricas,
+          reglas de comparación con la solución base y modelos del estudio de
+          ablación (Tabla~\ref{tab:variants}), selección de los ejemplos y
+          medición del tiempo de respuesta y de los recursos; plan de trabajo
+          (Tabla~\ref{tab:workplan}) y estado del segundo avance.
+    \item \textbf{Angel Eduardo Hincho Jove:} \pendiente{aportes de Angel
+          Eduardo Hincho Jove al segundo avance}
+    \item \pendiente{integrante 3 y sus aportes}
+\end{itemize}
+
+\paragraph{Estado del segundo avance.} La guía pide, para este avance, los
+datos preparados, la solución base con sus primeros resultados, y el diseño y
+el procedimiento de evaluación. El diseño de la solución está en las
+Secciones~\ref{sec:architecture} a~\ref{sec:explainability}, y las métricas y
+el procedimiento de evaluación, en la Sección~\ref{sec:evaluation}. Quedan por
+implementar la propuesta y sus variantes, la exportación a ONNX, la API, el
+visor web, el monitoreo y el reentrenamiento continuo, según el plan de la
+Tabla~\ref{tab:workplan}.
+
+\pendiente{ajustes acordados en la asesoría 1, estado real de los datos y de la
+solución base, y dificultades encontradas}
 
 \subsubsection{Prácticas de MLOps}\label{sec:mlops}
 MLOps aplica al aprendizaje automático las prácticas de DevOps para llevar los

@@ -10,36 +10,190 @@
 %
 % Segundo avance (asesoría 2, 7-11 dic 2026): diseño de la solución,
 % métricas y procedimiento de evaluación; solución base y primeros
-% resultados.
+% resultados. Esta versión fija las métricas, el procedimiento de
+% comparación, la selección de ejemplos y la medición de recursos; los
+% números quedan como \pendiente hasta que existan.
 % =============================================================================
 
 \section{Evaluación de la solución}\label{sec:evaluation}
 
 \subsection{Métricas y criterios}\label{sec:metrics}
-\pendiente{métricas de segmentación elegidas y por qué son adecuadas}
+La tarea es una segmentación semántica en tres dimensiones con dos clases de
+interés, el pulmón izquierdo y el derecho, y el fondo ocupa la mayor parte de
+cada estudio. Por eso no se usa la exactitud por vóxel: una máscara casi vacía
+tendría una exactitud alta. Se siguen las recomendaciones de Metrics Reloaded,
+que para segmentar estructuras aconsejan acompañar una métrica de solapamiento
+con una que mida el contorno \parencite{maierhein2024}, y se agrega una métrica
+propia del uso previsto, el volumen (Tabla~\ref{tab:metrics}).
+
+\begin{enumerate}
+    \item \textbf{Coeficiente de Dice:} mide el solapamiento entre la máscara
+          predicha $P$ y la de referencia $R$,
+          \[
+              \mathrm{Dice}(P, R) = \frac{2\,\lvert P \cap R \rvert}
+                                         {\lvert P \rvert + \lvert R \rvert},
+          \]
+          y va de 0 (sin solapamiento) a 1 (coincidencia exacta). Es la
+          métrica más usada para validar segmentaciones de volúmenes médicos
+          \parencite{taha2015} y la que reportan los trabajos de referencia
+          (Sección~\ref{sec:context}), de modo que permite situar a Thoraxis
+          frente a ellos.
+    \item \textbf{Distancia de Hausdorff al percentil 95 (HD95):} el
+          percentil 95 de las distancias, en milímetros, entre los contornos de
+          ambas máscaras. El Dice de un órgano grande como el pulmón cambia
+          poco con un fragmento aislado o un borde desplazado; la HD95 sí lo
+          refleja. Se usa el percentil 95 y no la distancia máxima, que depende
+          de un solo vóxel y es muy sensible a los valores atípicos
+          \parencite{taha2015}.
+    \item \textbf{Error relativo de volumen:}
+          $(V_{\mathrm{pred}} - V_{\mathrm{ref}}) / V_{\mathrm{ref}}$, en
+          porcentaje. Thoraxis entrega el volumen de cada pulmón, así que esta
+          es la métrica que más se acerca al uso previsto. Se reporta con
+          signo, para ver si el modelo tiende a sobresegmentar o a
+          subsegmentar, y también en valor absoluto.
+\end{enumerate}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Métricas de evaluación de Thoraxis.}\label{tab:metrics}
+    \small
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}
+                                 >{\raggedright\arraybackslash}X
+                                 >{\raggedright\arraybackslash}p{1.6cm}
+                                 >{\raggedright\arraybackslash}p{2.2cm}}
+        \toprule
+        Métrica & Qué mide & Unidad & Mejor valor \\
+        \midrule
+        Dice & Solapamiento entre la máscara predicha y la de referencia. &
+            -- & 1 \\
+        HD95 & Errores del contorno, incluidos fragmentos lejanos al pulmón. &
+            mm & 0 \\
+        Error relativo de volumen & Diferencia entre el volumen calculado y el
+            de referencia, con signo. & \% & 0 \\
+        \bottomrule
+    \end{tabularx}
+    \articleSource{Elaboración propia a partir de
+    \textcite{maierhein2024} y \textcite{taha2015}.}
+\end{table}
+
+\paragraph{Cálculo.} Las tres métricas se calculan en 3D, por estudio y por
+pulmón, después del posprocesamiento y con la máscara devuelta al tamaño de
+vóxel del estudio original, de modo que las distancias y los volúmenes quedan
+en unidades físicas y la comparación con TotalSegmentator se hace sobre las
+mismas máscaras de referencia. El Dice y la HD95 se calculan con las
+implementaciones de MONAI \parencite{cardoso2022}. Si el modelo no predice uno
+de los pulmones, su Dice es 0 y su HD95 no está definida: ese estudio se cuenta
+como un fallo y se reporta aparte, en lugar de asignarle una distancia
+arbitraria.
+
+\paragraph{Agregación e intervalos de confianza.} Cada métrica se resume con
+la media por paciente, de modo que todos los pacientes pesan lo mismo sin
+importar cuántos cortes tengan, junto con la mediana y el rango
+intercuartílico. El intervalo de confianza del 95\,\% se obtiene por
+\textit{bootstrap} sobre pacientes, con 10\,000 remuestreos y el método de
+percentiles. Los resultados se reportan por separado en la prueba interna de
+TotalSegmentator, en la prueba interna de COVID-19 y en LCTSC, y en LCTSC
+también por institución, porque un promedio global podría ocultar que el
+modelo falla en un tipo de estudio.
+
+\paragraph{Criterios.} Los criterios de éxito son los de la
+Sección~\ref{sec:expected-outcome}: un Dice medio de al menos 0,95 por pulmón en LCTSC
+y una mejora de la propuesta frente a la solución base cuyo intervalo de
+confianza no incluya el cero. La HD95 y el error de volumen no tienen un
+umbral fijo; se comparan de la misma forma y sirven para explicar las
+diferencias de Dice.
 
 \subsection{Comparación con la solución base}\label{sec:comparison}
-\pendiente{tabla con la solución base y la propuesta, evaluadas sobre el mismo
-conjunto de prueba}
+La comparación sigue cuatro reglas, para que la diferencia entre los modelos
+se deba solo a lo que cambia entre ellos:
 
-% Plantilla de tabla (descomentar cuando haya resultados):
+\begin{enumerate}
+    \item \textbf{Mismas condiciones:} todos los modelos usan la misma
+          partición por paciente, el mismo preprocesamiento y
+          posprocesamiento, y el mismo código de evaluación.
+    \item \textbf{Selección solo con validación:} el punto de control y los
+          hiperparámetros de cada modelo se eligen con el conjunto de
+          validación. La prueba interna y LCTSC se evalúan una sola vez, con el
+          modelo final, para no ajustar las decisiones a ellos.
+    \item \textbf{Una mejora a la vez:} además de la base y la propuesta, se
+          entrenan las variantes del estudio de ablación
+          (Tabla~\ref{tab:variants}), para medir cuánto aporta cada mejora.
+    \item \textbf{Diferencias por pares:} como todos los modelos se evalúan
+          con los mismos pacientes, se calcula la diferencia de cada métrica
+          por paciente entre la propuesta y la base, y su intervalo de
+          confianza por \textit{bootstrap}. La mejora es significativa si el
+          intervalo no incluye el cero.
+\end{enumerate}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Modelos que se comparan en la evaluación.}\label{tab:variants}
+    \small
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}
+                                 >{\raggedright\arraybackslash}p{2.4cm}
+                                 >{\raggedright\arraybackslash}p{1.8cm}
+                                 >{\raggedright\arraybackslash}X}
+        \toprule
+        Modelo & Entrada & Aumentos & Datos de entrenamiento \\
+        \midrule
+        Solución base & Un corte (2D) & No & TotalSegmentator y COVID-19 \\
+        Base con contexto & Cortes vecinos (2.5D) & No &
+            TotalSegmentator y COVID-19 \\
+        Base con aumentos & Un corte (2D) & Sí &
+            TotalSegmentator y COVID-19 \\
+        Propuesta & Cortes vecinos (2.5D) & Sí &
+            TotalSegmentator y COVID-19 \\
+        Propuesta con pocos datos & Cortes vecinos (2.5D) & Sí &
+            Solo COVID-19 \\
+        TotalSegmentator & 3D (nnU-Net) & -- &
+            Referencia publicada; no se entrena. Solo se evalúa en LCTSC y en
+            la prueba de COVID-19. \\
+        \bottomrule
+    \end{tabularx}
+    \articleSource{Elaboración propia.}
+\end{table}
+
+El entrenamiento de una red tiene una variabilidad propia que puede ser del
+mismo tamaño que la mejora que se busca medir \parencite{renard2020}. Por eso,
+si el cómputo lo permite, la base y la propuesta se entrenan con tres semillas
+distintas y se reporta la dispersión entre ellas.
+
+\pendiente{resultados de la solución base y primeros resultados de las
+variantes, con el formato de la plantilla de tabla de este archivo}
+
+% Plantilla de tabla (descomentar cuando haya resultados). Media por paciente
+% con su intervalo de confianza del 95 % entre corchetes.
 % \begin{table}[htbp]
 %     \centering
-%     \caption{Comparación entre la solución base y la propuesta.}\label{tab:comparison}
-%     \begin{tabular}{lcc}
+%     \caption{Resultados de la solución base y de la propuesta.}\label{tab:comparison}
+%     \small
+%     \begin{tabular}{llcccc}
 %         \toprule
-%         Modelo & Métrica 1 & Métrica 2 \\
+%         Conjunto & Modelo & Dice izq. & Dice der. & HD95 izq. (mm) & HD95 der. (mm) \\
 %         \midrule
-%         Solución base & -- & -- \\
-%         Propuesta     & -- & -- \\
+%         Prueba interna & Solución base & -- & -- & -- & -- \\
+%                        & Propuesta     & -- & -- & -- & -- \\
+%         \midrule
+%         LCTSC          & Solución base & -- & -- & -- & -- \\
+%                        & Propuesta     & -- & -- & -- & -- \\
+%                        & TotalSegmentator & -- & -- & -- & -- \\
 %         \bottomrule
 %     \end{tabular}
 %     \articleSource{Elaboración propia.}
 % \end{table}
 
 \subsection{Ejemplos de aciertos y errores}\label{sec:examples}
-\pendiente{casos representativos del uso previsto: cortes con la máscara
-predicha frente a la de referencia, incluidos casos de fallo}
+Los ejemplos se eligen con una regla fija y no a mano, para que no muestren
+solo los mejores casos. En cada conjunto de evaluación se toman los estudios
+con el Dice más alto, la mediana y el más bajo de la propuesta, y se agregan
+casos con patología visible: consolidaciones en el conjunto de COVID-19 y
+tumores o pulmón colapsado en LCTSC, donde se espera que fallen los métodos
+clásicos \parencite{mansoor2015}. Cada ejemplo se muestra en un corte axial y
+uno coronal, con el contorno de referencia, el predicho y el mapa de
+incertidumbre. Todas las imágenes salen de los conjuntos públicos
+(Sección~\ref{sec:data-limitations}).
+
+\pendiente{figuras con los ejemplos elegidos y su descripción}
 
 \subsection{Evaluación de la incertidumbre}\label{sec:uncertainty-eval}
 La incertidumbre (Sección~\ref{sec:explainability}) se evalúa con el mismo
@@ -62,4 +216,23 @@ conjunto de prueba interno y con la validación externa, en tres pruebas:
 propuesta}
 
 \subsection{Tiempo de respuesta y recursos}\label{sec:resources}
-\pendiente{tiempo de inferencia por estudio, memoria y costo de uso}
+El tiempo y los recursos se miden en el servicio de inferencia, con el modelo
+exportado a ONNX, porque ese es el costo que paga el usuario. Se procesan los
+60 estudios de LCTSC, que no se usan para entrenar y tienen tamaños variados,
+y se registra:
+
+\begin{itemize}
+    \item el tiempo total por estudio y el de cada etapa (carga,
+          preprocesamiento, inferencia y posprocesamiento), a partir de las
+          trazas de OpenTelemetry (Sección~\ref{sec:app-monitoring});
+    \item el mismo tiempo con la inferencia con aumentos que genera el mapa de
+          incertidumbre, para saber cuánto cuesta pedirlo;
+    \item la memoria máxima del proceso y el tamaño del archivo ONNX.
+\end{itemize}
+
+Los tiempos se resumen con la mediana y el percentil 95, y se miden en CPU,
+que es donde corre la API, y en GPU cuando esté disponible. El costo por
+estudio se estima a partir del tiempo y del precio por hora de la máquina.
+
+\pendiente{tiempos, memoria y costo por estudio medidos, y características de
+la máquina usada}
